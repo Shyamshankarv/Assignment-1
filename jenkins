@@ -1,0 +1,64 @@
+pipeline {
+    agent any
+    tools {
+        maven "M3"
+        jdk "java" // Make sure JDK is configured in Global Tools
+    }
+    
+    stages {
+        stage('Compile') {
+            steps {
+                sh 'mvn compile'
+            }
+        }
+        
+        stage('Code Review') {
+            steps {
+                // This could be replaced with SonarQube analysis
+                sh 'mvn checkstyle:checkstyle'
+                sh 'mvn pmd:pmd'
+            }
+            post {
+                always {
+                    recordIssues tools: [checkStyle(), pmdParser()]
+                }
+            }
+        }
+        
+        stage('Unit Test') {
+            steps {
+                sh 'mvn test'
+            }
+            post {
+                always {
+                    junit '**/target/surefire-reports/*.xml'
+                }
+            }
+        }
+        
+        stage('Package') {
+            steps {
+                sh 'mvn package -DskipTests'
+            }
+            post {
+                success {
+                    archiveArtifacts 'target/*.war'
+                }
+            }
+        }
+        
+        stage('Deploy') {
+            steps {
+                // Deploy to Tomcat using manager app
+                sh 'curl --upload-file target/*.war "http://deployer:deployerpassword@localhost:8080/manager/text/deploy?path=/myapp&update=true"'
+            }
+        }
+    }
+    
+    post {
+        always {
+            // Clean up workspace
+            cleanWs()
+        }
+    }
+}
